@@ -1,0 +1,43 @@
+# Binários e caches .NET
+src/**/bin/
+src/**/obj/
+tests/**/bin/
+tests/**/obj/
+.nuget/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+
+# Instaladores e saídas de publicação
+installer/obj/
+installer/publish/
+installer/output/
+*.wixpdb
+
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/.cxx/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Dados sensíveis, logs e banco local de execução
+*.db
+*.db-wal
+*.db-shm
+*.dpapi
+*.log
+.env
+.env.*
+credentials*
+tdlib_session/
