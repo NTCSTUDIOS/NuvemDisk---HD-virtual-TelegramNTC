@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="TDLib" Version="1.8.29" />
+    <PackageReference Include="tdlib.native" Version="1.8.29" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NuvemDisk.Core\NuvemDisk.Core.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Security\NuvemDisk.Security.csproj" />
+  </ItemGroup>
+</Project>

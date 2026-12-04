@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:bal="http://schemas.microsoft.com/wix/BalExtension"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Bundle Name="NuvemDisk Setup"
+          Version="1.0.0.0"
+          Manufacturer="NuvemDisk"
+          UpgradeCode="5D13C892-12E4-441E-AE5B-9910F48B7D01"
+          IconSourceFile="$(var.RepoRoot)\src\NuvemDisk.App\Assets\nuvemdisk.ico">
+    <BootstrapperApplicationRef Id="WixStandardBootstrapperApplication.RtfLicense">
+      <bal:WixStandardBootstrapperApplication LicenseFile="$(var.InstallerDir)\License.rtf"
+                                              SuppressOptionsUI="yes" />
+    </BootstrapperApplicationRef>
+
+    <util:RegistrySearch Id="WinFspInstalledSearch"
+                         Root="HKLM"
+                         Key="SOFTWARE\WOW6432Node\WinFsp"
+                         Value="InstallDir"
+                         Result="exists"
+                         Variable="WinFspInstalled" />
+
+    <Chain>
+      <MsiPackage Id="WinFspMsi"
+                  SourceFile="$(var.InstallerDir)\redist\winfsp-setup.msi"
+                  DisplayName="WinFsp Driver (Obrigatório para Unidade Virtual T:)"
+                  InstallCondition="NOT WinFspInstalled"
+                  Vital="yes"
+                  Permanent="yes"
+                  Visible="no" />
+
+      <MsiPackage Id="NuvemDiskMsi"
+                  SourceFile="$(var.InstallerDir)\output\NuvemDisk-x64.msi"
+                  DisplayName="NuvemDisk"
+                  Vital="yes"
+                  Visible="yes" />
+    </Chain>
+  </Bundle>
+</Wix>

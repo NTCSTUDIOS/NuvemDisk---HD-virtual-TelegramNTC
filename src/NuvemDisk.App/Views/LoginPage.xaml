@@ -1,0 +1,120 @@
+<Page x:Class="NuvemDisk.App.Views.LoginPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="Conexão Telegram">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24">
+        <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+            <TextBlock Text="Conexão Telegram (TDLib)" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Text="Autenticação oficial por QR Code — suas credenciais e chave de sessão são protegidas com DPAPI do Windows."
+                       Opacity="0.72" FontSize="13" Margin="0,4,0,20" TextWrapping="Wrap" />
+
+            <!-- API Credentials Card -->
+            <ui:Card Padding="20" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="1. Credenciais da API Oficial do Telegram" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <TextBlock TextWrapping="Wrap" Opacity="0.78" FontSize="12.5" Margin="0,0,0,12"
+                               Text="Obtenha seu API ID e API Hash gratuitamente em my.telegram.org (API development tools). Os valores são criptografados localmente pelo Windows DPAPI." />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="API ID" FontSize="12" Opacity="0.8" Margin="0,0,0,4" />
+                            <ui:TextBox PlaceholderText="Ex: 12345678" Text="{Binding ApiIdInput, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="API Hash" FontSize="12" Opacity="0.8" Margin="0,0,0,4" />
+                            <ui:TextBox PlaceholderText="Hash de 32 caracteres" Text="{Binding ApiHashInput, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Content="Conectar com QR Code" Icon="{ui:SymbolIcon QrCode24}"
+                                   Appearance="Primary" Margin="0,0,10,0"
+                                   Command="{Binding ConnectQrCommand}" />
+                        <ui:Button Content="Abrir my.telegram.org" Icon="{ui:SymbolIcon Open24}"
+                                   Appearance="Secondary" Click="OpenMyTelegram_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </ui:Card>
+
+            <!-- QR Code Card -->
+            <ui:Card Padding="20" Margin="0,0,0,16">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="20" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Width="210" Height="210" CornerRadius="12"
+                            Background="White" Padding="10" HorizontalAlignment="Left">
+                        <Grid>
+                            <Image Source="{Binding QrCodeImage}" Stretch="Uniform" />
+                            <TextBlock Text="QR Code aparecerá aqui"
+                                       Foreground="#444444"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Center"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding QrCodeImage}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="2. Escanear QR Code" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding QrStatusMessage}" TextWrapping="Wrap" Opacity="0.85" Margin="0,0,0,12" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12"
+                                    Visibility="{Binding IsWaitingForQr, Converter={StaticResource BoolToVis}}">
+                            <ui:Button Content="Gerar Novo QR Code" Icon="{ui:SymbolIcon ArrowClockwise24}"
+                                       Command="{Binding RefreshQrCommand}" />
+                        </StackPanel>
+
+                        <!-- 2FA Password Prompt -->
+                        <StackPanel Visibility="{Binding IsWaitingForPassword, Converter={StaticResource BoolToVis}}" Margin="0,6,0,0">
+                            <TextBlock Text="Senha de Verificação em Duas Etapas (2FA)" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <StackPanel Orientation="Horizontal">
+                                <ui:PasswordBox x:Name="TwoFactorBox" Width="240" PlaceholderText="Digite sua senha 2FA" Margin="0,0,8,0" />
+                                <ui:Button Content="Confirmar 2FA" Appearance="Primary" Click="SubmitTwoFactor_Click" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding LoginErrorMessage}" Foreground="#FF6B6B" TextWrapping="Wrap" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Grid>
+            </ui:Card>
+
+            <!-- Connected Account Actions -->
+            <ui:Card Padding="20" Visibility="{Binding IsConnected, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Left">
+                        <TextBlock Text="{Binding AccountNameText}" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding AccountDetailText}" Opacity="0.78" />
+                        <TextBlock Text="{Binding ChannelInfoText}" Opacity="0.68" FontSize="12" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <ui:Button Content="Desconectar" Appearance="Secondary" Margin="0,0,8,0"
+                                   Command="{Binding DisconnectCommand}" />
+                        <ui:Button Content="Desconectar e Limpar Sessão" Appearance="Danger"
+                                   Command="{Binding WipeAndDisconnectCommand}" />
+                    </StackPanel>
+                </DockPanel>
+            </ui:Card>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

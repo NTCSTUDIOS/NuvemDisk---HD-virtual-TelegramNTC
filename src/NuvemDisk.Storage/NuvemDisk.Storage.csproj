@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NuvemDisk.Core\NuvemDisk.Core.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Security\NuvemDisk.Security.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Database\NuvemDisk.Database.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Telegram\NuvemDisk.Telegram.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Cache\NuvemDisk.Cache.csproj" />
+  </ItemGroup>
+</Project>

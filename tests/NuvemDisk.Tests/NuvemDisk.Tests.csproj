@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="winfsp-msil">
+      <HintPath>..\..\external\winfsp\DYNAMIC\SxS\DYNAMIC\bin\winfsp-msil.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NuvemDisk.Core\NuvemDisk.Core.csproj" />
+    <ProjectReference Include="..\..\src\NuvemDisk.Security\NuvemDisk.Security.csproj" />
+    <ProjectReference Include="..\..\src\NuvemDisk.Database\NuvemDisk.Database.csproj" />
+    <ProjectReference Include="..\..\src\NuvemDisk.Telegram\NuvemDisk.Telegram.csproj" />
+    <ProjectReference Include="..\..\src\NuvemDisk.Cache\NuvemDisk.Cache.csproj" />
+    <ProjectReference Include="..\..\src\NuvemDisk.Storage\NuvemDisk.Storage.csproj" />
+    <ProjectReference Include="..\..\src\NuvemDisk.VirtualDrive\NuvemDisk.VirtualDrive.csproj" />
+  </ItemGroup>
+</Project>

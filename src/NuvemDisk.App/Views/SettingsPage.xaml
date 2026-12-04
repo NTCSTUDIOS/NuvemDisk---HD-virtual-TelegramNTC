@@ -1,0 +1,135 @@
+<Page x:Class="NuvemDisk.App.Views.SettingsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="Configurações">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24">
+        <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock Text="Configurações" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,16" />
+
+            <!-- General & Windows -->
+            <ui:Card Padding="18" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Sistema e Unidade Virtual" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12" />
+
+                    <CheckBox Content="Iniciar NuvemDisk automaticamente com o Windows"
+                              IsChecked="{Binding StartWithWindowsInput}" Margin="0,0,0,8" />
+                    <CheckBox Content="Montar unidade virtual automaticamente ao conectar"
+                              IsChecked="{Binding AutoMountOnConnectInput}" Margin="0,0,0,8" />
+                    <CheckBox Content="Reconexão automática com o Telegram"
+                              IsChecked="{Binding AutoReconnectInput}" Margin="0,0,0,8" />
+                    <CheckBox Content="Exibir notificações de status e transferências"
+                              IsChecked="{Binding EnableNotificationsInput}" Margin="0,0,0,14" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Letra da unidade" FontSize="12" Opacity="0.8" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding AvailableDriveLetters}" SelectedItem="{Binding SelectedDriveLetter}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Capacidade virtual" FontSize="12" Opacity="0.8" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding CapacityPresets}" SelectedItem="{Binding SelectedCapacityPreset}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Tema da interface" FontSize="12" Opacity="0.8" Margin="0,0,0,4" />
+                            <ComboBox SelectedIndex="{Binding SelectedThemeIndex}">
+                                <ComboBoxItem Content="Seguir sistema" />
+                                <ComboBoxItem Content="Claro (Fluent Light)" />
+                                <ComboBoxItem Content="Escuro (Fluent Dark)" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ui:Card>
+
+            <!-- Cache & Transfers -->
+            <ui:Card Padding="18" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Cache Local e Transferências" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12" />
+
+                    <TextBlock Text="Pasta de cache local" FontSize="12" Opacity="0.8" Margin="0,0,0,4" />
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox Grid.Column="0" Text="{Binding CacheDirectoryInput, UpdateSourceTrigger=PropertyChanged}" />
+                        <ui:Button Grid.Column="2" Content="Procurar..." Click="BrowseCacheFolder_Click" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="{Binding MaxCacheGbInput, StringFormat='Limite do cache local: {0:0.#} GB'}"
+                                       FontSize="12" Opacity="0.8" Margin="0,0,0,4" />
+                            <Slider Minimum="1" Maximum="200" Value="{Binding MaxCacheGbInput}" TickFrequency="1" IsSnapToTickEnabled="True" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="{Binding MaxConcurrentTransfersInput, StringFormat='Transferências simultâneas: {0}'}"
+                                       FontSize="12" Opacity="0.8" Margin="0,0,0,4" />
+                            <Slider Minimum="1" Maximum="8" Value="{Binding MaxConcurrentTransfersInput}" TickFrequency="1" IsSnapToTickEnabled="True" />
+                        </StackPanel>
+                    </Grid>
+
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Left" Width="340">
+                            <TextBlock Text="{Binding CacheUsageText, StringFormat='Uso atual do cache: {0}'}" FontSize="12.5" Margin="0,0,0,4" />
+                            <ProgressBar Value="{Binding CacheUsagePercent}" Maximum="100" Height="6" />
+                        </StackPanel>
+                        <ui:Button Content="Limpar Cache Agora" Icon="{ui:SymbolIcon Broom24}"
+                                   HorizontalAlignment="Right" Command="{Binding ClearCacheCommand}" />
+                    </DockPanel>
+                </StackPanel>
+            </ui:Card>
+
+            <!-- Telegram Account & Metadata Sync -->
+            <ui:Card Padding="18" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Conta Telegram e Metadados" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding AccountDetailText}" Opacity="0.8" Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding ChannelInfoText}" Opacity="0.68" FontSize="12" Margin="0,0,0,12" />
+
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Content="Fazer Backup do Índice no Telegram"
+                                   Icon="{ui:SymbolIcon CloudSync24}"
+                                   Margin="0,0,8,0"
+                                   Command="{Binding SyncMetadataNowCommand}"
+                                   IsEnabled="{Binding IsConnected}" />
+                        <ui:Button Content="Restaurar Índice do Telegram"
+                                   Icon="{ui:SymbolIcon ArrowDownload24}"
+                                   Margin="0,0,8,0"
+                                   Command="{Binding RestoreMetadataNowCommand}"
+                                   IsEnabled="{Binding IsConnected}" />
+                        <ui:Button Content="Desconectar Conta"
+                                   Appearance="Danger"
+                                   Command="{Binding DisconnectCommand}"
+                                   IsEnabled="{Binding IsConnected}" />
+                    </StackPanel>
+                </StackPanel>
+            </ui:Card>
+
+            <StackPanel Orientation="Horizontal">
+                <ui:Button Content="Salvar Configurações" Icon="{ui:SymbolIcon Save24}"
+                           Appearance="Primary" Padding="20,8"
+                           Command="{Binding SaveSettingsCommand}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

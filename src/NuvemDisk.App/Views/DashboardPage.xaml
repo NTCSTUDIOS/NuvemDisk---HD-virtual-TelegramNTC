@@ -1,0 +1,193 @@
+<Page x:Class="NuvemDisk.App.Views.DashboardPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="Painel Principal">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24">
+        <StackPanel>
+            <!-- Top Header -->
+            <Grid Margin="0,0,0,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="NuvemDisk" FontSize="26" FontWeight="SemiBold" />
+                    <TextBlock Text="Unidade virtual em nuvem utilizando a infraestrutura do Telegram"
+                               Opacity="0.72" FontSize="13" Margin="0,2,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:Button Content="Enviar Arquivo" Icon="{ui:SymbolIcon ArrowUpload24}"
+                               Appearance="Secondary" Margin="0,0,8,0"
+                               Click="UploadFile_Click" />
+                    <ui:Button Content="Abrir Explorador" Icon="{ui:SymbolIcon FolderOpen24}"
+                               Appearance="Primary" Margin="0,0,8,0"
+                               Command="{Binding OpenExplorerCommand}" />
+                    <ui:Button Content="Desconectar" Icon="{ui:SymbolIcon SignOut24}"
+                               Appearance="Caution"
+                               Command="{Binding DisconnectCommand}"
+                               IsEnabled="{Binding IsConnected}" />
+                </StackPanel>
+            </Grid>
+
+            <!-- WinFsp Alert if missing -->
+            <ui:InfoBar Title="WinFsp necessário para a unidade T:"
+                        Message="{Binding WinFspStatusText}"
+                        Severity="Warning"
+                        IsOpen="True"
+                        IsClosable="False"
+                        Margin="0,0,0,16"
+                        Visibility="{Binding ShowWinFspWarning, Converter={StaticResource BoolToVis}}" />
+
+            <!-- Status Cards Grid -->
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Telegram Account Card -->
+                <ui:Card Grid.Column="0" Padding="18">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                <ui:SymbolIcon Symbol="Cloud24" FontSize="20" Margin="0,0,10,0" />
+                                <TextBlock Text="Conexão Telegram" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Border CornerRadius="10" Padding="10,3" HorizontalAlignment="Right"
+                                    Background="{Binding ConnectionBadgeColor}">
+                                <TextBlock Text="{Binding ConnectionStatusText}" Foreground="White" FontSize="11" FontWeight="SemiBold" />
+                            </Border>
+                        </DockPanel>
+                        <TextBlock Text="{Binding AccountNameText}" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,2" />
+                        <TextBlock Text="{Binding AccountDetailText}" Opacity="0.78" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding ChannelInfoText}" Opacity="0.65" FontSize="11.5" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </ui:Card>
+
+                <!-- Virtual Drive Card -->
+                <ui:Card Grid.Column="2" Padding="18">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                <ui:SymbolIcon Symbol="HardDrive20" FontSize="20" Margin="0,0,10,0" />
+                                <TextBlock Text="Unidade Virtual Windows" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <ui:Button Content="{Binding MountButtonText}"
+                                       Command="{Binding ToggleMountDriveCommand}"
+                                       Appearance="Secondary"
+                                       HorizontalAlignment="Right"
+                                       Padding="12,5" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding DriveStatusText}" FontSize="14" FontWeight="Medium" Margin="0,4,0,4" />
+                        <TextBlock Text="{Binding WinFspStatusText}" Opacity="0.72" FontSize="12" />
+                        <TextBlock Text="{Binding FileCountSummaryText}" Opacity="0.72" FontSize="12" Margin="0,6,0,0" />
+                    </StackPanel>
+                </ui:Card>
+            </Grid>
+
+            <!-- Virtual Capacity & Transfers Row -->
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Capacity Card -->
+                <ui:Card Grid.Column="0" Padding="18">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Text="Armazenamento Virtual" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding VirtualCapacityText, StringFormat='Capacidade virtual: {0}'}"
+                                       HorizontalAlignment="Right" Opacity="0.85" FontWeight="SemiBold" />
+                        </DockPanel>
+
+                        <ProgressBar Value="{Binding UsedSpacePercent}" Maximum="100" Height="8" Margin="0,4,0,10" />
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Espaço utilizado" FontSize="11.5" Opacity="0.68" />
+                                <TextBlock Text="{Binding UsedSpaceText}" FontSize="16" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Disponível estimado" FontSize="11.5" Opacity="0.68" />
+                                <TextBlock Text="{Binding EstimatedFreeSpaceText}" FontSize="16" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Cache local" FontSize="11.5" Opacity="0.68" />
+                                <TextBlock Text="{Binding CacheUsageText}" FontSize="14" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="{Binding CapacityDisclaimerText}" FontSize="11" Opacity="0.62" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:Card>
+
+                <!-- Live Transfers Summary -->
+                <ui:Card Grid.Column="2" Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="Transferências Ativas" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
+                        <DockPanel Margin="0,2">
+                            <TextBlock Text="Uploads em andamento" Opacity="0.78" />
+                            <TextBlock Text="{Binding ActiveUploadsCount}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                        </DockPanel>
+                        <DockPanel Margin="0,6">
+                            <TextBlock Text="Downloads em andamento" Opacity="0.78" />
+                            <TextBlock Text="{Binding ActiveDownloadsCount}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                        </DockPanel>
+                        <DockPanel Margin="0,6,0,0">
+                            <TextBlock Text="Velocidade atual" Opacity="0.78" />
+                            <TextBlock Text="{Binding TransferSpeedText}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                        </DockPanel>
+                    </StackPanel>
+                </ui:Card>
+            </Grid>
+
+            <!-- Recent Files Card -->
+            <ui:Card Padding="18">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <TextBlock Text="Arquivos Recentes" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <ui:Button Content="Atualizar" Icon="{ui:SymbolIcon ArrowClockwise24}"
+                                   Appearance="Secondary" HorizontalAlignment="Right"
+                                   Click="Refresh_Click" />
+                    </DockPanel>
+
+                    <ListView ItemsSource="{Binding RecentFiles}" MaxHeight="280" BorderThickness="0">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="4,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding FullPath}" FontSize="11" Opacity="0.62" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding SyncStatusText}" VerticalAlignment="Center" Opacity="0.8" />
+                                    <TextBlock Grid.Column="2" Text="{Binding SizeText}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Text="{Binding ModifiedText}" VerticalAlignment="Center" Opacity="0.72" FontSize="12" />
+                                    <StackPanel Grid.Column="4" Orientation="Horizontal">
+                                        <ui:Button Content="Baixar" Tag="{Binding}" Padding="8,4" Margin="0,0,6,0" Click="DownloadRecent_Click" />
+                                        <ui:Button Content="Verificar" Tag="{Binding}" Padding="8,4" Click="VerifyRecent_Click" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </ui:Card>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

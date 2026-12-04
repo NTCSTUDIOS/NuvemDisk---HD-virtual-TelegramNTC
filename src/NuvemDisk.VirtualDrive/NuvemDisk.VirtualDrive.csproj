@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="winfsp-msil">
+      <HintPath>..\..\external\winfsp\DYNAMIC\SxS\DYNAMIC\bin\winfsp-msil.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NuvemDisk.Core\NuvemDisk.Core.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Database\NuvemDisk.Database.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Cache\NuvemDisk.Cache.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Storage\NuvemDisk.Storage.csproj" />
+  </ItemGroup>
+</Project>

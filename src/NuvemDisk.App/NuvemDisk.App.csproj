@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\nuvemdisk.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="3.0.5" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NuvemDisk.Core\NuvemDisk.Core.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Security\NuvemDisk.Security.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Database\NuvemDisk.Database.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Telegram\NuvemDisk.Telegram.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Cache\NuvemDisk.Cache.csproj" />
+    <ProjectReference Include="..\NuvemDisk.Storage\NuvemDisk.Storage.csproj" />
+    <ProjectReference Include="..\NuvemDisk.VirtualDrive\NuvemDisk.VirtualDrive.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\nuvemdisk.ico" />
+  </ItemGroup>
+</Project>
