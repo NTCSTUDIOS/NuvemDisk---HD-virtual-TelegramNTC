@@ -24,6 +24,23 @@ No Windows, o sistema monta uma unidade virtual nativa no Explorador de Arquivos
 
 ---
 
+## ⬇️ Download (Versão Pronta)
+
+Baixe os instaladores e o aplicativo Android diretamente na página de **Releases**:
+
+👉 **[Acessar Última Release (v1.0.0)](https://github.com/NTCSTUDIOS/NuvemDisk---HD-virtual-TelegramNTC/releases/latest)**
+
+| Plataforma | Arquivo | Observação |
+|---|---|---|
+| **Windows (Recomendado)** | `NuvemDisk-Setup-1.0.0-x64.exe` | Instalador completo (inclui verificação/instalação do WinFsp) |
+| **Windows (MSI)** | `NuvemDisk-x64.msi` | Requer WinFsp instalado |
+| **Windows (Portátil)** | `NuvemDisk-Portable-1.0.0-win-x64.zip` | Sem instalação (requer WinFsp instalado) |
+| **Android 7.0+** | `NuvemDisk-Mobile-1.0.0.apk` | App nativo Kotlin / Jetpack Compose |
+
+> Antes de usar, você precisará de um **API ID** e **API Hash** gratuitos da sua conta Telegram em [my.telegram.org](https://my.telegram.org).
+
+---
+
 ## 📱 Os Aplicativos
 
 ### 1. 💻 NuvemDisk Desktop (`src/`) — Windows 10 / 11 (x64)
