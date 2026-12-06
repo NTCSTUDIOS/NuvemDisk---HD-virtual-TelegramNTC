@@ -28,14 +28,14 @@ No Windows, o sistema monta uma unidade virtual nativa no Explorador de Arquivos
 
 Baixe os instaladores e o aplicativo Android diretamente na página de **Releases**:
 
-👉 **[Acessar Última Release (v1.0.0)](https://github.com/NTCSTUDIOS/NuvemDisk---HD-virtual-TelegramNTC/releases/latest)**
+👉 **[Acessar Última Release (v1.1.0)](https://github.com/NTCSTUDIOS/NuvemDisk---HD-virtual-TelegramNTC/releases/latest)**
 
 | Plataforma | Arquivo | Observação |
 |---|---|---|
-| **Windows (Recomendado)** | `NuvemDisk-Setup-1.0.0-x64.exe` | Instalador completo (inclui verificação/instalação do WinFsp) |
+| **Windows (Recomendado)** | `NuvemDisk-Setup-1.1.0-x64.exe` | Instalador completo (inclui verificação/instalação do WinFsp) |
 | **Windows (MSI)** | `NuvemDisk-x64.msi` | Requer WinFsp instalado |
-| **Windows (Portátil)** | `NuvemDisk-Portable-1.0.0-win-x64.zip` | Sem instalação (requer WinFsp instalado) |
-| **Android 7.0+** | `NuvemDisk-Mobile-1.0.0.apk` | App nativo Kotlin / Jetpack Compose |
+| **Windows (Portátil)** | `NuvemDisk-Portable-1.1.0-win-x64.zip` | Sem instalação (requer WinFsp instalado) |
+| **Android 7.0+** | `NuvemDisk-Mobile-1.1.0.apk` | App nativo Kotlin / Jetpack Compose |
 
 > Antes de usar, você precisará de um **API ID** e **API Hash** gratuitos da sua conta Telegram em [my.telegram.org](https://my.telegram.org).
 
@@ -125,9 +125,9 @@ powershell -ExecutionPolicy Bypass -File .\installer\build-release.ps1
 ```
 
 Os artefatos são gerados em `installer/output/`:
-- `NuvemDisk-Setup-1.0.0-x64.exe` (instalador completo com verificação/instalação do WinFsp)
+- `NuvemDisk-Setup-1.1.0-x64.exe` (instalador completo com verificação/instalação do WinFsp)
 - `NuvemDisk-x64.msi`
-- `NuvemDisk-Portable-1.0.0-win-x64.zip`
+- `NuvemDisk-Portable-1.1.0-win-x64.zip`
 
 ### Requisitos — Android (Mobile)
 1. **Android Studio** (ou Gradle + Android SDK API 36/37 e JDK 17)
@@ -144,6 +144,7 @@ gradle assembleRelease
 
 - [Arquitetura Técnica (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
 - [A Realidade sobre o Armazenamento e 1 PB (`docs/ARMAZENAMENTO_1PB.md`)](docs/ARMAZENAMENTO_1PB.md)
+- [Notas de Release v1.1.0 (`RELEASE_NOTES_v1.1.0.md`)](RELEASE_NOTES_v1.1.0.md)
 - [Notas de Release v1.0.0 (`RELEASE_NOTES_v1.0.0.md`)](RELEASE_NOTES_v1.0.0.md)
 - [Segurança (`SECURITY.md`)](SECURITY.md)
 - [Avisos de Terceiros e WinFsp (`THIRD_PARTY_NOTICES.md`)](THIRD_PARTY_NOTICES.md)

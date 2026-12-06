@@ -16,6 +16,7 @@ public sealed class ChunkedStorageEngine : IStorageEngine
     private readonly SettingsService _settings;
     private readonly ISafeLogger _logger;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _chunkFetchLocks = new();
+    private readonly ConcurrentDictionary<string, (long Size, long LastWriteTicks)> _verifiedCacheChunks = new();
     private readonly SemaphoreSlim _snapshotLock = new(1, 1);
 
     public event EventHandler<TransferItem>? TransferUpdated;
@@ -275,7 +276,8 @@ public sealed class ChunkedStorageEngine : IStorageEngine
                     await _repository.UpdateChunkAsync(chunk, ct);
 
                     // Populate local cache immediately with uploaded chunk if space permits
-                    await _cache.StoreChunkAsync(node.Id, chunk.ChunkIndex, tempPath, pin: false, ct);
+                    await _cache.StoreChunkByMoveAsync(node.Id, chunk.ChunkIndex, tempPath, pin: false, ct);
+                    RecordVerifiedChunk(node.Id, chunk, _cache.GetChunkCachePath(node.Id, chunk.ChunkIndex));
 
                     uploadedBytesBase += chunk.Size;
                     if (transfer != null)
@@ -406,36 +408,92 @@ public sealed class ChunkedStorageEngine : IStorageEngine
                     existingTransfer.CompletedChunks = 0;
                 }
 
-                foreach (var chunk in chunks)
+                if (chunks.Count > 1)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    long baseBytes = totalDownloaded;
-
-                    var progress = new Progress<(long BytesTransferred, long TotalBytes)>(p =>
+                    var chunkProgress = new long[chunks.Count];
+                    using var dlSemaphore = new SemaphoreSlim(3, 3);
+                    var dlTasks = chunks.Select(async (chunk, idx) =>
                     {
-                        if (existingTransfer == null) return;
-                        long current = baseBytes + Math.Min(chunk.Size, p.BytesTransferred);
-                        double elapsed = Math.Max(0.25, sw.Elapsed.TotalSeconds);
-                        double bps = current / elapsed;
-                        existingTransfer.TransferredBytes = current;
-                        existingTransfer.BytesPerSecond = bps;
-                        existingTransfer.EstimatedRemaining = bps > 1024
-                            ? TimeSpan.FromSeconds((node.Size - current) / bps)
-                            : null;
-                        existingTransfer.UpdatedUtc = DateTime.UtcNow;
-                        TransferUpdated?.Invoke(this, existingTransfer);
-                    });
+                        await dlSemaphore.WaitAsync(ct);
+                        try
+                        {
+                            var progress = new Progress<(long BytesTransferred, long TotalBytes)>(p =>
+                            {
+                                if (existingTransfer == null) return;
+                                Interlocked.Exchange(ref chunkProgress[idx], Math.Min(chunk.Size, p.BytesTransferred));
+                                long current = 0;
+                                for (int k = 0; k < chunkProgress.Length; k++)
+                                    current += Interlocked.Read(ref chunkProgress[k]);
+                                double elapsed = Math.Max(0.25, sw.Elapsed.TotalSeconds);
+                                double bps = current / elapsed;
+                                existingTransfer.TransferredBytes = current;
+                                existingTransfer.BytesPerSecond = bps;
+                                existingTransfer.EstimatedRemaining = bps > 1024
+                                    ? TimeSpan.FromSeconds((node.Size - current) / bps)
+                                    : null;
+                                existingTransfer.UpdatedUtc = DateTime.UtcNow;
+                                TransferUpdated?.Invoke(this, existingTransfer);
+                            });
 
-                    var chunkPath = await EnsureChunkCachedAsync(node, chunk, progress, ct);
-                    await using var src = new FileStream(chunkPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1024 * 1024, true);
-                    await src.CopyToAsync(dst, 1024 * 1024, ct);
+                            var path = await EnsureChunkCachedAsync(node, chunk, progress, ct);
+                            Interlocked.Exchange(ref chunkProgress[idx], chunk.Size);
+                            return path;
+                        }
+                        finally
+                        {
+                            dlSemaphore.Release();
+                        }
+                    }).ToArray();
 
-                    totalDownloaded += chunk.Size;
-                    if (existingTransfer != null)
+                    var chunkPaths = await Task.WhenAll(dlTasks);
+                    for (int i = 0; i < chunks.Count; i++)
                     {
-                        existingTransfer.CompletedChunks++;
-                        existingTransfer.TransferredBytes = totalDownloaded;
-                        TransferUpdated?.Invoke(this, existingTransfer);
+                        ct.ThrowIfCancellationRequested();
+                        await using var src = new FileStream(chunkPaths[i], FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1024 * 1024, true);
+                        await src.CopyToAsync(dst, 1024 * 1024, ct);
+
+                        totalDownloaded += chunks[i].Size;
+                        if (existingTransfer != null)
+                        {
+                            existingTransfer.CompletedChunks++;
+                            existingTransfer.TransferredBytes = totalDownloaded;
+                            TransferUpdated?.Invoke(this, existingTransfer);
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (var chunk in chunks)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        long baseBytes = totalDownloaded;
+
+                        var progress = new Progress<(long BytesTransferred, long TotalBytes)>(p =>
+                        {
+                            if (existingTransfer == null) return;
+                            long current = baseBytes + Math.Min(chunk.Size, p.BytesTransferred);
+                            double elapsed = Math.Max(0.25, sw.Elapsed.TotalSeconds);
+                            double bps = current / elapsed;
+                            existingTransfer.TransferredBytes = current;
+                            existingTransfer.BytesPerSecond = bps;
+                            existingTransfer.EstimatedRemaining = bps > 1024
+                                ? TimeSpan.FromSeconds((node.Size - current) / bps)
+                                : null;
+                            existingTransfer.UpdatedUtc = DateTime.UtcNow;
+                            TransferUpdated?.Invoke(this, existingTransfer);
+                        });
+
+                        var chunkPath = await EnsureChunkCachedAsync(node, chunk, progress, ct);
+                        await using var src = new FileStream(chunkPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1024 * 1024, true);
+                        await src.CopyToAsync(dst, 1024 * 1024, ct);
+
+                        totalDownloaded += chunk.Size;
+                        if (existingTransfer != null)
+                        {
+                            existingTransfer.CompletedChunks++;
+                            existingTransfer.TransferredBytes = totalDownloaded;
+                            TransferUpdated?.Invoke(this, existingTransfer);
+                        }
                     }
                 }
             }
@@ -471,9 +529,27 @@ public sealed class ChunkedStorageEngine : IStorageEngine
             var cachedPath = await _cache.GetCachedChunkPathAsync(node.Id, chunk.ChunkIndex, ct);
             if (cachedPath != null)
             {
-                var sha = await _security.ComputeFileSha256Async(cachedPath, ct);
-                if (string.Equals(sha, chunk.Sha256, StringComparison.OrdinalIgnoreCase))
-                    return cachedPath;
+                var fi = new FileInfo(cachedPath);
+                if (fi.Exists && (chunk.Size <= 0 || fi.Length == chunk.Size))
+                {
+                    var verifyKey = BuildVerifyKey(node.Id, chunk);
+                    if (_verifiedCacheChunks.TryGetValue(verifyKey, out var stamp) &&
+                        stamp.Size == fi.Length &&
+                        stamp.LastWriteTicks == fi.LastWriteTimeUtc.Ticks)
+                    {
+                        return cachedPath;
+                    }
+
+                    var sha = await _security.ComputeFileSha256Async(cachedPath, ct);
+                    if (string.IsNullOrEmpty(chunk.Sha256) ||
+                        string.Equals(sha, chunk.Sha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _verifiedCacheChunks[verifyKey] = (fi.Length, fi.LastWriteTimeUtc.Ticks);
+                        return cachedPath;
+                    }
+
+                    _verifiedCacheChunks.TryRemove(verifyKey, out _);
+                }
 
                 _logger.Warn("Storage", $"Chunk em cache corrompido para '{node.Name}' parte {chunk.ChunkIndex}; baixando novamente.");
             }
@@ -504,8 +580,10 @@ public sealed class ChunkedStorageEngine : IStorageEngine
                     throw new IOException($"Hash SHA-256 inválido no fragmento {chunk.ChunkIndex} de '{node.Name}'.");
                 }
 
-                await _cache.StoreChunkAsync(node.Id, chunk.ChunkIndex, tempPath, pin: false, ct);
-                return _cache.GetChunkCachePath(node.Id, chunk.ChunkIndex);
+                await _cache.StoreChunkByMoveAsync(node.Id, chunk.ChunkIndex, tempPath, pin: false, ct);
+                var storedPath = _cache.GetChunkCachePath(node.Id, chunk.ChunkIndex);
+                RecordVerifiedChunk(node.Id, chunk, storedPath);
+                return storedPath;
             }
             finally
             {
@@ -638,7 +716,36 @@ public sealed class ChunkedStorageEngine : IStorageEngine
         }
 
         await _cache.InvalidateNodeAsync(node.Id, ct);
+        InvalidateVerifiedNode(node.Id);
         StorageChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static string BuildVerifyKey(long nodeId, FileChunkInfo chunk) =>
+        $"{nodeId}:{chunk.ChunkIndex}:{chunk.Sha256}";
+
+    private void RecordVerifiedChunk(long nodeId, FileChunkInfo chunk, string path)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+            if (fi.Exists)
+            {
+                _verifiedCacheChunks[BuildVerifyKey(nodeId, chunk)] = (fi.Length, fi.LastWriteTimeUtc.Ticks);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void InvalidateVerifiedNode(long nodeId)
+    {
+        var prefix = $"{nodeId}:";
+        foreach (var k in _verifiedCacheChunks.Keys)
+        {
+            if (k.StartsWith(prefix, StringComparison.Ordinal))
+                _verifiedCacheChunks.TryRemove(k, out _);
+        }
     }
 
     public async Task SyncMetadataSnapshotToTelegramAsync(CancellationToken ct = default)

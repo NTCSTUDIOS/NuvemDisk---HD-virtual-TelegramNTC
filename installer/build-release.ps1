@@ -14,11 +14,14 @@ $objDir = Join-Path $PSScriptRoot "obj"
 $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = "1"
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 
+if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
 New-Item -ItemType Directory -Force -Path $publishDir, $outDir, $objDir | Out-Null
 
 Write-Host "==> Restaurando pacotes..."
 & $DotnetExe restore (Join-Path $root "NuvemDisk.sln")
-if ($LASTEXITCODE -ne 0) { throw "Falha no dotnet restore" }
+if ($LASTEXITCODE -ne 0) { throw "Falha no dotnet restore (sln)" }
+& $DotnetExe restore (Join-Path $root "src\NuvemDisk.App\NuvemDisk.App.csproj") -r win-x64
+if ($LASTEXITCODE -ne 0) { throw "Falha no dotnet restore (win-x64)" }
 
 Write-Host "==> Publicando NuvemDisk.App (self-contained win-x64)..."
 & $DotnetExe publish (Join-Path $root "src\NuvemDisk.App\NuvemDisk.App.csproj") `
@@ -35,7 +38,7 @@ Write-Host "==> Publicando NuvemDisk.App (self-contained win-x64)..."
 if ($LASTEXITCODE -ne 0) { throw "Falha no dotnet publish" }
 
 # Gerar pacote portátil ZIP
-$portableZip = Join-Path $outDir "NuvemDisk-Portable-1.0.0-win-x64.zip"
+$portableZip = Join-Path $outDir "NuvemDisk-Portable-1.1.0-win-x64.zip"
 if (Test-Path $portableZip) { Remove-Item $portableZip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($publishDir, $portableZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
@@ -72,7 +75,7 @@ if ($wixBin -and (Test-Path (Join-Path $wixBin "heat.exe")) -and (Test-Path (Joi
         & $candle -ext WixBalExtension -ext WixUtilExtension -dRepoRoot="$root" -dInstallerDir="$PSScriptRoot" -out "$objDir\\" (Join-Path $PSScriptRoot "Bundle.wxs")
         if ($LASTEXITCODE -ne 0) { throw "Falha no candle.exe (Bundle)" }
 
-        $exeOut = Join-Path $outDir "NuvemDisk-Setup-1.0.0-x64.exe"
+        $exeOut = Join-Path $outDir "NuvemDisk-Setup-1.1.0-x64.exe"
         if (Test-Path $exeOut) { Remove-Item $exeOut -Force -ErrorAction SilentlyContinue }
         & $light -sval -ext WixBalExtension -ext WixUtilExtension -out $exeOut (Join-Path $objDir "Bundle.wixobj")
         if ($LASTEXITCODE -ne 0) { throw "Falha no light.exe (Bundle)" }

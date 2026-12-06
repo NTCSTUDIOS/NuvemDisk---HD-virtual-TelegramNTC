@@ -59,7 +59,7 @@ fun PhotoViewerScreen(
     initialIndex: Int,
     cachedPaths: Map<Long, String>,
     activeDownloads: Map<Long, DownloadTaskState>,
-    onRequestPhoto: (VirtualNode) -> Unit,
+    onRequestPhoto: (VirtualNode, Boolean) -> Unit,
     onSaveToGallery: (VirtualNode) -> Unit,
     onShare: (VirtualNode) -> Unit,
     onClose: () -> Unit
@@ -77,9 +77,9 @@ fun PhotoViewerScreen(
 
     LaunchedEffect(pagerState.currentPage) {
         val current = photos[pagerState.currentPage]
-        onRequestPhoto(current)
-        photos.getOrNull(pagerState.currentPage + 1)?.let { onRequestPhoto(it) }
-        photos.getOrNull(pagerState.currentPage - 1)?.let { onRequestPhoto(it) }
+        onRequestPhoto(current, true)
+        photos.getOrNull(pagerState.currentPage + 1)?.let { onRequestPhoto(it, false) }
+        photos.getOrNull(pagerState.currentPage - 1)?.let { onRequestPhoto(it, false) }
     }
 
     val currentNode = photos[pagerState.currentPage]

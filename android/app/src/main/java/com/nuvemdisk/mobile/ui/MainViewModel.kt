@@ -11,7 +11,9 @@ import com.nuvemdisk.mobile.model.BrowserFilter
 import com.nuvemdisk.mobile.model.DownloadTaskState
 import com.nuvemdisk.mobile.model.TelegramChannelCandidate
 import com.nuvemdisk.mobile.model.VirtualNode
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 
 data class FolderStats(
     val directItems: Int,
@@ -80,6 +83,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var allNodes: List<VirtualNode> = emptyList()
     private var nodeById: Map<Long, VirtualNode> = emptyMap()
     private var indexLoadedOnce = false
+    private val thumbJobs = ConcurrentHashMap<Long, Job>()
+    private var lastCacheSizeRefreshMs = 0L
 
     val savedApiId: String
         get() = prefs.getInt("api_id", 0).let { if (it > 0) it.toString() else "" }
@@ -166,6 +171,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logOut() {
+        cancelAllThumbnailJobs()
         viewModelScope.launch {
             _isAuthBusy.value = true
             indexLoadedOnce = false
@@ -252,20 +258,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     availableChannels = channels,
                     folderStats = stats,
                     cachedThumbPaths = cachedMap,
-                    cacheUsedBytes = diskCache.getCacheUsedBytes(),
                     statusMessage = "Índice atualizado (${snapshot.nodes.size} itens)"
                 )
             }
+            refreshCacheSizeAsync(force = true)
             recomputeVisibleNodes()
         }
     }
 
     fun selectChannel(channel: TelegramChannelCandidate) {
+        cancelAllThumbnailJobs()
         _ui.update { it.copy(currentFolderId = null, selectedNodeIds = emptySet()) }
         loadChannelAndSnapshot(forceChannelId = channel.chatId)
     }
 
     fun navigateToFolder(folderId: Long?) {
+        cancelAllThumbnailJobs()
         _ui.update {
             it.copy(
                 currentFolderId = folderId,
@@ -284,11 +292,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setFilter(filter: BrowserFilter) {
+        cancelAllThumbnailJobs()
         _ui.update { it.copy(filter = filter) }
         recomputeVisibleNodes()
     }
 
     fun setSearchQuery(query: String) {
+        cancelAllThumbnailJobs()
         _ui.update { it.copy(searchQuery = query) }
         recomputeVisibleNodes()
     }
@@ -327,27 +337,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun requestPhotoThumbnail(node: VirtualNode, forceLoad: Boolean = false) {
+    fun requestPhotoThumbnail(
+        node: VirtualNode,
+        forceLoad: Boolean = false,
+        highPriority: Boolean = false
+    ) {
         if (!node.isPhoto) return
         if (_ui.value.cachedThumbPaths.containsKey(node.id)) return
-        if (_ui.value.loadingThumbIds.contains(node.id)) return
+        if (!highPriority && _ui.value.loadingThumbIds.contains(node.id)) return
         if (!forceLoad && (!_ui.value.autoLoadThumbnails || node.size > 25L * 1024 * 1024)) return
 
+        if (highPriority) {
+            thumbJobs.remove(node.id)?.cancel()
+        }
+
         _ui.update { it.copy(loadingThumbIds = it.loadingThumbIds + node.id) }
-        viewModelScope.launch {
-            val res = telegram.downloadNodeToCache(node, isThumbnailPreview = true)
-            _ui.update { state ->
-                val newMap = if (res.isSuccess) {
-                    state.cachedThumbPaths + (node.id to res.getOrThrow().absolutePath)
-                } else {
-                    state.cachedThumbPaths
+        lateinit var job: Job
+        job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val res = telegram.downloadNodeToCache(node, isThumbnailPreview = !highPriority)
+                _ui.update { state ->
+                    val newMap = if (res.isSuccess) {
+                        state.cachedThumbPaths + (node.id to res.getOrThrow().absolutePath)
+                    } else {
+                        state.cachedThumbPaths
+                    }
+                    state.copy(cachedThumbPaths = newMap)
                 }
-                state.copy(
-                    cachedThumbPaths = newMap,
-                    loadingThumbIds = state.loadingThumbIds - node.id,
-                    cacheUsedBytes = diskCache.getCacheUsedBytes()
-                )
+                if (res.isSuccess) {
+                    refreshCacheSizeAsync(force = false)
+                }
+            } finally {
+                if (thumbJobs.remove(node.id, job)) {
+                    _ui.update { it.copy(loadingThumbIds = it.loadingThumbIds - node.id) }
+                }
             }
+        }
+        thumbJobs[node.id] = job
+        job.start()
+    }
+
+    fun requestViewerPhoto(node: VirtualNode, highPriority: Boolean) {
+        requestPhotoThumbnail(node, forceLoad = true, highPriority = highPriority)
+    }
+
+    private fun cancelAllThumbnailJobs() {
+        val jobs = thumbJobs.values.toList()
+        thumbJobs.clear()
+        jobs.forEach { it.cancel() }
+        _ui.update { it.copy(loadingThumbIds = emptySet()) }
+    }
+
+    private fun refreshCacheSizeAsync(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastCacheSizeRefreshMs < 4000L) return
+        lastCacheSizeRefreshMs = now
+        viewModelScope.launch(Dispatchers.IO) {
+            val bytes = diskCache.getCacheUsedBytes()
+            _ui.update { it.copy(cacheUsedBytes = bytes) }
         }
     }
 
@@ -361,7 +408,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isViewerOpen = true
             )
         }
-        requestPhotoThumbnail(photoNode, forceLoad = true)
+        requestPhotoThumbnail(photoNode, forceLoad = true, highPriority = true)
     }
 
     fun closePhotoViewer() {
@@ -497,10 +544,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     state.cachedThumbPaths
                 }
                 state.copy(
-                    cachedThumbPaths = updatedThumbs,
-                    cacheUsedBytes = diskCache.getCacheUsedBytes()
+                    cachedThumbPaths = updatedThumbs
                 )
             }
+            refreshCacheSizeAsync(force = true)
             file
         } else {
             val msg = res.exceptionOrNull()?.message ?: "Falha no download"

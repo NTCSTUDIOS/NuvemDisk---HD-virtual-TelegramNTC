@@ -20,6 +20,7 @@ public sealed partial class TdLibTelegramService : ITelegramClientService
     private readonly ConcurrentDictionary<long, TaskCompletionSource<TdApi.Message>> _pendingUploads = new();
     private readonly ConcurrentDictionary<int, UploadTracker> _activeFileUploads = new();
     private readonly ConcurrentDictionary<int, DownloadTracker> _activeFileDownloads = new();
+    private readonly ConcurrentDictionary<(long ChatId, long MessageId), TdApi.File> _resolvedFiles = new();
 
     private TdClient? _client;
     private TelegramCredentials? _credentials;
@@ -340,22 +341,27 @@ public sealed partial class TdLibTelegramService : ITelegramClientService
     {
         var client = EnsureConnectedClient();
 
-        // Always try to resolve fresh local fileId via GetMessage or GetRemoteFile
         TdApi.File? tdFile = null;
         if (chatId != 0 && messageId != 0)
         {
-            try
+            _resolvedFiles.TryGetValue((chatId, messageId), out tdFile);
+            if (tdFile == null)
             {
-                var msg = await ExecuteWithFloodRetryAsync(() => client.ExecuteAsync(new TdApi.GetMessage
+                try
                 {
-                    ChatId = chatId,
-                    MessageId = messageId
-                }), ct);
-                tdFile = ExtractDocument(msg)?.Document_;
-            }
-            catch
-            {
-                // Fallback below
+                    var msg = await ExecuteWithFloodRetryAsync(() => client.ExecuteAsync(new TdApi.GetMessage
+                    {
+                        ChatId = chatId,
+                        MessageId = messageId
+                    }), ct);
+                    tdFile = ExtractDocument(msg)?.Document_;
+                    if (tdFile != null)
+                        _resolvedFiles[(chatId, messageId)] = tdFile;
+                }
+                catch
+                {
+                    // Fallback below
+                }
             }
         }
 
@@ -412,14 +418,28 @@ public sealed partial class TdLibTelegramService : ITelegramClientService
                 Synchronous = false
             }), ct);
 
-            if (initial != null && IsDownloadSatisfied(initial, offset, limit))
+            if (initial != null)
             {
-                await CopyRangeAsync(initial.Local.Path, destinationPath, offset, limit, ct);
-                return;
+                if (chatId != 0 && messageId != 0)
+                    _resolvedFiles[(chatId, messageId)] = initial;
+
+                if (IsDownloadSatisfied(initial, offset, limit))
+                {
+                    await CopyRangeAsync(initial.Local.Path, destinationPath, offset, limit, ct);
+                    return;
+                }
             }
 
             var completedFile = await tracker.Completion.Task;
+            if (chatId != 0 && messageId != 0)
+                _resolvedFiles[(chatId, messageId)] = completedFile;
             await CopyRangeAsync(completedFile.Local.Path, destinationPath, offset, limit, ct);
+        }
+        catch
+        {
+            if (chatId != 0 && messageId != 0)
+                _resolvedFiles.TryRemove((chatId, messageId), out _);
+            throw;
         }
         finally
         {
@@ -520,6 +540,7 @@ public sealed partial class TdLibTelegramService : ITelegramClientService
             }
 
             await DisposeClientInternalAsync();
+            _resolvedFiles.Clear();
             _currentAccount = null;
             _currentQr = null;
             AccountUpdated?.Invoke(this, null);
@@ -616,7 +637,7 @@ public sealed partial class TdLibTelegramService : ITelegramClientService
                     SystemLanguageCode = "pt-BR",
                     DeviceModel = "NuvemDisk Desktop",
                     SystemVersion = Environment.OSVersion.VersionString,
-                    ApplicationVersion = "1.0.0"
+                    ApplicationVersion = "1.1.0"
                 });
                 break;
 

@@ -3,7 +3,7 @@
      xmlns:bal="http://schemas.microsoft.com/wix/BalExtension"
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
   <Bundle Name="NuvemDisk Setup"
-          Version="1.0.0.0"
+          Version="1.1.0.0"
           Manufacturer="NuvemDisk"
           UpgradeCode="5D13C892-12E4-441E-AE5B-9910F48B7D01"
           IconSourceFile="$(var.RepoRoot)\src\NuvemDisk.App\Assets\nuvemdisk.ico">

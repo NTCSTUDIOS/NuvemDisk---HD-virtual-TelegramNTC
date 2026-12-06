@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
                         initialIndex = ui.viewerInitialIndex,
                         cachedPaths = ui.cachedThumbPaths,
                         activeDownloads = ui.activeDownloads,
-                        onRequestPhoto = { vm.requestPhotoThumbnail(it, forceLoad = true) },
+                        onRequestPhoto = vm::requestViewerPhoto,
                         onSaveToGallery = vm::downloadAndSaveNode,
                         onShare = vm::shareNode,
                         onClose = vm::closePhotoViewer

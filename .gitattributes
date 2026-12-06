@@ -1,0 +1,23 @@
+* text=auto
+
+# C# / .NET / XML / XAML
+*.cs text eol=crlf
+*.csproj text eol=crlf
+*.sln text eol=crlf
+*.xaml text eol=crlf
+*.wxs text eol=crlf
+*.ps1 text eol=crlf
+
+# Kotlin / Gradle / Markdown / YAML
+*.kt text eol=lf
+*.kts text eol=lf
+*.xml text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+
+# Binários
+*.dll binary
+*.msi binary
+*.exe binary
+*.png binary
+*.ico binary

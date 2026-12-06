@@ -36,7 +36,11 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,6 +55,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLongArray
+import kotlin.coroutines.coroutineContext
 
 class NuvemTelegramManager(
     private val context: Context,
@@ -69,9 +75,10 @@ class NuvemTelegramManager(
     }
 
     private val lifecycleMutex = Mutex()
-    private val previewSemaphore = Semaphore(3)
+    private val previewSemaphore = Semaphore(6)
     private val activeNodeDownloads = ConcurrentHashMap<Long, CompletableDeferred<File>>()
     private val activeFileWaiters = ConcurrentHashMap<Int, DownloadWaiter>()
+    private val resolvedChunkFiles = ConcurrentHashMap<Pair<Long, Long>, TdFile>()
 
     private data class DownloadWaiter(
         val deferred: CompletableDeferred<TdFile>,
@@ -168,7 +175,7 @@ class NuvemTelegramManager(
                     systemLanguageCode = "pt-BR",
                     deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
                     systemVersion = "Android ${Build.VERSION.RELEASE}",
-                    applicationVersion = "1.0.0"
+                    applicationVersion = "1.1.0"
                 )
                 if (res is TdlResult.Failure) {
                     tdlibParamsSent = false
@@ -476,39 +483,94 @@ class NuvemTelegramManager(
         val tempAssembly = diskCache.getTempAssemblyFile(node.id)
         if (tempAssembly.exists()) tempAssembly.delete()
 
-        var bytesDoneBefore = 0L
-        FileOutputStream(tempAssembly).use { out ->
-            for (chunk in chunks) {
-                val tdFile = resolveChunkTdFile(c, chunk)
-                val localPath = downloadTdFile(c, tdFile, priority = priority) { chunkDownloaded, _ ->
-                    onProgress?.invoke((bytesDoneBefore + chunkDownloaded).coerceAtMost(totalBytes), totalBytes)
-                }
-                FileInputStream(File(localPath)).use { input ->
-                    input.copyTo(out, 256 * 1024)
-                }
-                bytesDoneBefore += chunk.size.takeIf { it > 0 } ?: File(localPath).length()
-                onProgress?.invoke(bytesDoneBefore.coerceAtMost(totalBytes), totalBytes)
-            }
-        }
+        try {
+            coroutineContext.ensureActive()
 
-        destFile.parentFile?.mkdirs()
-        if (destFile.exists()) destFile.delete()
-        if (!tempAssembly.renameTo(destFile)) {
-            tempAssembly.copyTo(destFile, overwrite = true)
-            tempAssembly.delete()
+            if (chunks.size == 1) {
+                val chunk = chunks.first()
+                val tdFile = resolveChunkTdFile(c, chunk)
+                val localPath = try {
+                    downloadTdFile(c, tdFile, priority = priority) { chunkDownloaded, _ ->
+                        onProgress?.invoke(chunkDownloaded.coerceAtMost(totalBytes), totalBytes)
+                    }
+                } catch (t: Throwable) {
+                    resolvedChunkFiles.remove(chunk.telegramChatId to chunk.telegramMessageId)
+                    throw t
+                }
+                coroutineContext.ensureActive()
+                FileOutputStream(tempAssembly).use { out ->
+                    FileInputStream(File(localPath)).use { input ->
+                        input.copyTo(out, 512 * 1024)
+                    }
+                }
+            } else {
+                val chunkProgress = AtomicLongArray(chunks.size)
+                val chunkDownloadSemaphore = Semaphore(3)
+                val localPaths = coroutineScope {
+                    chunks.mapIndexed { idx, chunk ->
+                        async {
+                            chunkDownloadSemaphore.withPermit {
+                                coroutineContext.ensureActive()
+                                val tdFile = resolveChunkTdFile(c, chunk)
+                                val path = try {
+                                    downloadTdFile(c, tdFile, priority = priority) { chunkDownloaded, _ ->
+                                        chunkProgress.set(idx, chunkDownloaded)
+                                        var sum = 0L
+                                        for (k in 0 until chunks.size) {
+                                            sum += chunkProgress.get(k)
+                                        }
+                                        onProgress?.invoke(sum.coerceAtMost(totalBytes), totalBytes)
+                                    }
+                                } catch (t: Throwable) {
+                                    resolvedChunkFiles.remove(chunk.telegramChatId to chunk.telegramMessageId)
+                                    throw t
+                                }
+                                chunkProgress.set(idx, chunk.size.takeIf { it > 0 } ?: File(path).length())
+                                path
+                            }
+                        }
+                    }.awaitAll()
+                }
+
+                coroutineContext.ensureActive()
+                FileOutputStream(tempAssembly).use { out ->
+                    for (localPath in localPaths) {
+                        coroutineContext.ensureActive()
+                        FileInputStream(File(localPath)).use { input ->
+                            input.copyTo(out, 512 * 1024)
+                        }
+                    }
+                }
+            }
+
+            destFile.parentFile?.mkdirs()
+            if (destFile.exists()) destFile.delete()
+            if (!tempAssembly.renameTo(destFile)) {
+                tempAssembly.copyTo(destFile, overwrite = true)
+                tempAssembly.delete()
+            }
+            onProgress?.invoke(totalBytes, totalBytes)
+            return destFile
+        } catch (t: Throwable) {
+            if (tempAssembly.exists()) tempAssembly.delete()
+            throw t
         }
-        onProgress?.invoke(totalBytes, totalBytes)
-        return destFile
     }
 
     private suspend fun resolveChunkTdFile(c: TdlClient, chunk: FileChunkInfo): TdFile {
         if (chunk.telegramChatId != 0L && chunk.telegramMessageId != 0L) {
+            val cacheKey = chunk.telegramChatId to chunk.telegramMessageId
+            resolvedChunkFiles[cacheKey]?.let { return it }
+
             val msgRes = withFloodRetry {
                 c.getMessage(chatId = chunk.telegramChatId, messageId = chunk.telegramMessageId)
             }
             if (msgRes is TdlResult.Success) {
                 val doc = (msgRes.result.content as? MessageDocument)?.document?.document
-                if (doc != null) return doc
+                if (doc != null) {
+                    resolvedChunkFiles[cacheKey] = doc
+                    return doc
+                }
             }
         }
 
@@ -531,6 +593,7 @@ class NuvemTelegramManager(
         priority: Int,
         onProgress: ((Long, Long) -> Unit)?
     ): String {
+        coroutineContext.ensureActive()
         val currentLocal = File(tdFile.local.path)
         if (tdFile.local.isDownloadingCompleted && tdFile.local.path.isNotBlank() && currentLocal.exists()) {
             return tdFile.local.path
@@ -600,6 +663,7 @@ class NuvemTelegramManager(
     private suspend fun disposeInternal() {
         collectorJobs.forEach { it.cancel() }
         collectorJobs = emptyList()
+        resolvedChunkFiles.clear()
         val old = client
         client = null
         if (old != null) {

@@ -6,10 +6,13 @@ namespace NuvemDisk.Cache;
 
 public sealed class LocalCacheManager : ICacheManager
 {
+    private static readonly TimeSpan TouchThrottleWindow = TimeSpan.FromSeconds(60);
+
     private readonly IMetadataRepository _repository;
     private readonly ISafeLogger _logger;
     private readonly SemaphoreSlim _evictionLock = new(1, 1);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _keyLocks = new();
+    private readonly ConcurrentDictionary<string, DateTime> _lastTouchUtc = new();
 
     public string CacheDirectory { get; private set; }
     public long MaxCacheBytes { get; private set; }
@@ -64,13 +67,21 @@ public sealed class LocalCacheManager : ICacheManager
         {
             var path = GetChunkCachePath(nodeId, chunkIndex);
             if (!File.Exists(path))
-                return null;
-
-            var entry = await _repository.GetCacheEntryAsync(key, ct);
-            if (entry != null)
             {
-                entry.LastAccessedUtc = DateTime.UtcNow;
-                await _repository.UpsertCacheEntryAsync(entry, ct);
+                _lastTouchUtc.TryRemove(key, out _);
+                return null;
+            }
+
+            var now = DateTime.UtcNow;
+            if (!_lastTouchUtc.TryGetValue(key, out var lastTouch) || now - lastTouch >= TouchThrottleWindow)
+            {
+                var entry = await _repository.GetCacheEntryAsync(key, ct);
+                if (entry != null)
+                {
+                    entry.LastAccessedUtc = now;
+                    await _repository.UpsertCacheEntryAsync(entry, ct);
+                }
+                _lastTouchUtc[key] = now;
             }
             return path;
         }
@@ -121,12 +132,29 @@ public sealed class LocalCacheManager : ICacheManager
         }
     }
 
-    public async Task StoreChunkAsync(
+    public Task StoreChunkAsync(
         long nodeId,
         int chunkIndex,
         string sourceFilePath,
         bool pin = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        StoreChunkInternalAsync(nodeId, chunkIndex, sourceFilePath, pin, moveSource: false, ct);
+
+    public Task StoreChunkByMoveAsync(
+        long nodeId,
+        int chunkIndex,
+        string sourceFilePath,
+        bool pin = false,
+        CancellationToken ct = default) =>
+        StoreChunkInternalAsync(nodeId, chunkIndex, sourceFilePath, pin, moveSource: true, ct);
+
+    private async Task StoreChunkInternalAsync(
+        long nodeId,
+        int chunkIndex,
+        string sourceFilePath,
+        bool pin,
+        bool moveSource,
+        CancellationToken ct)
     {
         EnsureDirectories();
         var key = BuildKey(nodeId, chunkIndex);
@@ -135,16 +163,33 @@ public sealed class LocalCacheManager : ICacheManager
         try
         {
             var destPath = GetChunkCachePath(nodeId, chunkIndex);
-            var tempPath = destPath + $".{Guid.NewGuid():N}.part";
+            var sameRoot = string.Equals(
+                Path.GetPathRoot(Path.GetFullPath(sourceFilePath)),
+                Path.GetPathRoot(Path.GetFullPath(destPath)),
+                StringComparison.OrdinalIgnoreCase);
 
-            await using (var src = new FileStream(sourceFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 256 * 1024, true))
-            await using (var dst = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 256 * 1024, true))
+            if (moveSource && sameRoot)
             {
-                await src.CopyToAsync(dst, 256 * 1024, ct);
+                File.Move(sourceFilePath, destPath, overwrite: true);
+            }
+            else
+            {
+                var tempPath = destPath + $".{Guid.NewGuid():N}.part";
+                await using (var src = new FileStream(sourceFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 256 * 1024, true))
+                await using (var dst = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 256 * 1024, true))
+                {
+                    await src.CopyToAsync(dst, 256 * 1024, ct);
+                }
+
+                File.Move(tempPath, destPath, overwrite: true);
+                if (moveSource)
+                {
+                    try { if (File.Exists(sourceFilePath)) File.Delete(sourceFilePath); } catch { }
+                }
             }
 
-            File.Move(tempPath, destPath, overwrite: true);
             var fi = new FileInfo(destPath);
+            var now = DateTime.UtcNow;
 
             await _repository.UpsertCacheEntryAsync(new CacheEntryInfo
             {
@@ -153,10 +198,11 @@ public sealed class LocalCacheManager : ICacheManager
                 ChunkIndex = chunkIndex,
                 LocalPath = destPath,
                 Size = fi.Length,
-                LastAccessedUtc = DateTime.UtcNow,
-                CreatedUtc = DateTime.UtcNow,
+                LastAccessedUtc = now,
+                CreatedUtc = now,
                 IsPinned = pin
             }, ct);
+            _lastTouchUtc[key] = now;
         }
         finally
         {
@@ -192,6 +238,7 @@ public sealed class LocalCacheManager : ICacheManager
                 // Ignore if locked briefly
             }
             await _repository.DeleteCacheEntryAsync(entry.CacheKey, ct);
+            _lastTouchUtc.TryRemove(entry.CacheKey, out _);
         }
 
         var staging = GetStagingFilePath(nodeId);
@@ -253,6 +300,7 @@ public sealed class LocalCacheManager : ICacheManager
                 }
             }
             await _repository.ClearAllCacheEntriesAsync(ct);
+            _lastTouchUtc.Clear();
         }
         finally
         {

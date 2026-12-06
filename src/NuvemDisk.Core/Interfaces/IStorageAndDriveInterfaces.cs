@@ -15,6 +15,8 @@ public interface ICacheManager
     Task<bool> TryGetChunkAsync(long nodeId, int chunkIndex, byte[] destination, int chunkOffset, int count, CancellationToken ct = default);
     Task<string?> GetCachedChunkPathAsync(long nodeId, int chunkIndex, CancellationToken ct = default);
     Task StoreChunkAsync(long nodeId, int chunkIndex, string sourceFilePath, bool pin = false, CancellationToken ct = default);
+    Task StoreChunkByMoveAsync(long nodeId, int chunkIndex, string sourceFilePath, bool pin = false, CancellationToken ct = default) =>
+        StoreChunkAsync(nodeId, chunkIndex, sourceFilePath, pin, ct);
     Task PinNodeAsync(long nodeId, bool pin, CancellationToken ct = default);
     Task InvalidateNodeAsync(long nodeId, CancellationToken ct = default);
     Task EnforceLimitAsync(CancellationToken ct = default);
